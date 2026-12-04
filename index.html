@@ -5,29 +5,34 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>CINE_READY_WAIT</title>
 <style>
-  html,body{margin:0;padding:0;width:100%;height:100%;background:#05070b;color:#e8eef7;
-    font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;display:flex;
-    align-items:center;justify-content:center;overflow:hidden;}
-  .card{text-align:center;padding:40px 48px;border-radius:18px;background:#0d1320;
-    border:2px solid #26344d;box-shadow:0 20px 60px rgba(0,0,0,.6);max-width:720px;}
-  .title{font-size:34px;font-weight:800;letter-spacing:1.5px;color:#3dff6e;margin-bottom:14px;}
-  .msg{font-size:22px;color:#c9d6ea;margin-bottom:10px;}
-  .sub{font-size:15px;color:#7a8ca8;}
+  html,body{margin:0;padding:0;width:100%;height:100%;color:#eef3fb;overflow:hidden;
+    font-family:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    display:flex;align-items:center;justify-content:center;
+    background:radial-gradient(circle at 25% 25%,rgba(61,255,139,.14),transparent 48%),
+               radial-gradient(circle at 75% 75%,rgba(56,189,248,.14),transparent 50%),#060912;}
+  .card{text-align:center;padding:42px 54px;border-radius:24px;
+    background:rgba(18,25,42,.56);backdrop-filter:blur(22px) saturate(160%);
+    -webkit-backdrop-filter:blur(22px) saturate(160%);
+    border:1px solid rgba(255,255,255,.12);
+    box-shadow:0 24px 60px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.08);max-width:520px;}
+  .title{font-size:28px;font-weight:800;letter-spacing:.08em;color:#eef3fb;margin-bottom:12px;}
+  .msg{font-size:17px;color:#3dff8b;font-weight:600;margin-bottom:6px;}
+  .sub{font-size:13px;color:#8b9bb4;}
 </style>
 </head>
 <body>
 <div class="card">
-  <div class="title">CINE HIDEOUT 3.0</div>
-  <div class="msg" id="msg">Conectando con el cine...</div>
-  <div class="sub" id="sub">Esperando a que el host abra iniciar_cine_v3.bat</div>
+  <div class="title">HIDEOUT CINEMA</div>
+  <div class="msg" id="msg">Conectando...</div>
+  <div class="sub" id="sub">En espera</div>
 </div>
 <script>
 (function(){
   "use strict";
   var GIST_ID = "d1b63482ac75b503d4f95088f034d3de";
   var USER = "inaveira";
-  var CACHE_KEY = "hc_tunnel_v3";
-  var ETAG_KEY = "hc_gist_etag_v3";
+  var CACHE_KEY = "hc_tunnel_v4";
+  var ETAG_KEY = "hc_gist_etag_v4";
   var BACKOFF_MS = [4500, 7000, 10000, 15000];
 
   var params = new URLSearchParams(window.location.search);
@@ -36,7 +41,6 @@
   var subEl = document.getElementById("sub");
   var waitStep = 0;
 
-  // Keep Panorama watchdog aware that this waiting page is healthy
   setInterval(function(){
     try { history.replaceState(null, "", window.location.pathname + window.location.search + "#CINE_ALIVE_WAIT_" + (Math.floor(Date.now()/1000)%10000)); } catch (e) {}
   }, 15000);
@@ -52,15 +56,11 @@
   }
 
   function readCached() {
-    try {
-      return JSON.parse(localStorage.getItem(CACHE_KEY) || "null");
-    } catch (e) { return null; }
+    try { return JSON.parse(localStorage.getItem(CACHE_KEY) || "null"); } catch (e) { return null; }
   }
 
   function writeCached(url) {
-    try {
-      localStorage.setItem(CACHE_KEY, JSON.stringify({ url: url, ts: Date.now() }));
-    } catch (e) {}
+    try { localStorage.setItem(CACHE_KEY, JSON.stringify({ url: url, ts: Date.now() })); } catch (e) {}
   }
 
   async function fetchTunnelUrl(allowCache) {
@@ -69,14 +69,11 @@
       return cached.url;
     }
 
-    // 1. GitHub Gist API with ETag / If-None-Match (304 Not Modified does NOT count against 60 req/h limit!)
     try {
       var headers = {};
       var savedEtag = "";
       try { savedEtag = localStorage.getItem(ETAG_KEY) || ""; } catch (e) {}
-      if (savedEtag && cached && cached.url) {
-        headers["If-None-Match"] = savedEtag;
-      }
+      if (savedEtag && cached && cached.url) headers["If-None-Match"] = savedEtag;
       var r = await fetch("https://api.github.com/gists/" + GIST_ID, { cache: "no-store", headers: headers });
       if (r.status === 304 && cached && cached.url) {
         writeCached(cached.url);
@@ -84,9 +81,7 @@
       }
       if (r.ok) {
         var newEtag = r.headers.get("ETag") || r.headers.get("etag") || "";
-        if (newEtag) {
-          try { localStorage.setItem(ETAG_KEY, newEtag); } catch (e) {}
-        }
+        if (newEtag) { try { localStorage.setItem(ETAG_KEY, newEtag); } catch (e) {} }
         var j = await r.json();
         var content = j && j.files && j.files["cinema_url.json"] && j.files["cinema_url.json"].content;
         if (content) {
@@ -99,7 +94,6 @@
       }
     } catch (e) {}
 
-    // 2. Fallback: raw gist URL (exempt from GitHub REST API rate limit)
     try {
       var r2 = await fetch("https://gist.githubusercontent.com/" + USER + "/" + GIST_ID + "/raw/cinema_url.json?t=" + Date.now(), { cache: "no-store" });
       if (r2.ok) {
@@ -121,9 +115,7 @@
       var r = await fetch(base.replace(/\/+$/, "") + "/api/state?ping=" + Date.now(), { cache: "no-store", signal: ctrl.signal });
       clearTimeout(timer);
       return r.ok;
-    } catch (e) {
-      return false;
-    }
+    } catch (e) { return false; }
   }
 
   function nextDelayMs() {
@@ -136,13 +128,12 @@
     var isAction = (go === "next" || go === "toggle" || go === "stop");
     var url = await fetchTunnelUrl(isAction);
     if (!url) {
-      msgEl.textContent = "Cine desconectado";
-      subEl.textContent = "Esperando a que el host inicie el servidor...";
+      msgEl.textContent = "Desconectado";
+      subEl.textContent = "En espera";
       if (!isAction) setTimeout(attempt, nextDelayMs());
       return;
     }
     if (isAction) {
-      // Fast-path: fire Escape Menu command directly without extra isAlive() round-trip when cache is fresh
       try {
         var ac = new AbortController();
         var at = setTimeout(function(){ ac.abort(); }, 3000);
@@ -151,21 +142,19 @@
         if (ar.ok) return;
       } catch (e) {}
       url = await fetchTunnelUrl(false);
-      if (url) {
-        window.location.replace(targetPath(url));
-      }
+      if (url) window.location.replace(targetPath(url));
       return;
     }
     if (await isAlive(url)) {
       waitStep = 0;
-      msgEl.textContent = "Conectado. Cargando cine...";
-      subEl.textContent = url;
+      msgEl.textContent = "Conectado";
+      subEl.textContent = "";
       window.location.replace(targetPath(url));
       return;
     }
     var delay = nextDelayMs();
-    msgEl.textContent = "Cine en espera";
-    subEl.textContent = "Esperando al host (reintentando en " + Math.round(delay / 1000) + "s...)";
+    msgEl.textContent = "En espera";
+    subEl.textContent = Math.round(delay / 1000) + "s";
     setTimeout(attempt, delay);
   }
 
