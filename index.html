@@ -65,7 +65,7 @@
 
   async function fetchTunnelUrl(allowCache) {
     var cached = readCached();
-    if (allowCache && cached && cached.url && (Date.now() - cached.ts) < 25000) {
+    if (allowCache && cached && cached.url && (Date.now() - cached.ts) < 300000) {
       return cached.url;
     }
 
@@ -142,12 +142,16 @@
       return;
     }
     if (isAction) {
-      if (await isAlive(url)) {
-        window.location.replace(targetPath(url));
-        return;
-      }
+      // Fast-path: fire Escape Menu command directly without extra isAlive() round-trip when cache is fresh
+      try {
+        var ac = new AbortController();
+        var at = setTimeout(function(){ ac.abort(); }, 3000);
+        var ar = await fetch(targetPath(url), { cache: "no-store", signal: ac.signal });
+        clearTimeout(at);
+        if (ar.ok) return;
+      } catch (e) {}
       url = await fetchTunnelUrl(false);
-      if (url && await isAlive(url)) {
+      if (url) {
         window.location.replace(targetPath(url));
       }
       return;
