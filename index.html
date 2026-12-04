@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CINE_READY_WAIT</title>
+<style>
+  html,body{margin:0;padding:0;width:100%;height:100%;background:#05070b;color:#e8eef7;
+    font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;display:flex;
+    align-items:center;justify-content:center;overflow:hidden;}
+  .card{text-align:center;padding:40px 48px;border-radius:18px;background:#0d1320;
+    border:2px solid #26344d;box-shadow:0 20px 60px rgba(0,0,0,.6);max-width:720px;}
+  .title{font-size:34px;font-weight:800;letter-spacing:1.5px;color:#3dff6e;margin-bottom:14px;}
+  .msg{font-size:22px;color:#c9d6ea;margin-bottom:10px;}
+  .sub{font-size:15px;color:#7a8ca8;}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="title">CINE HIDEOUT 2.0</div>
+  <div class="msg" id="msg">Conectando con el cine...</div>
+  <div class="sub" id="sub">Esperando a que el host abra iniciar_cine_v2.bat</div>
+</div>
+<script>
+(function(){
+  var GIST_ID = "d1b63482ac75b503d4f95088f034d3de";
+  var USER = "inaveira";
+  var params = new URLSearchParams(window.location.search);
+  var go = (params.get("go") || "remote").toLowerCase();
+  var msgEl = document.getElementById("msg");
+  var subEl = document.getElementById("sub");
+
+  function targetPath(base) {
+    base = base.replace(/\/+$/, "");
+    var ts = Date.now();
+    if (go === "screen") return base + "/screen?v=" + ts;
+    if (go === "next")   return base + "/api/next_now?t=" + ts;
+    if (go === "toggle") return base + "/api/toggle_now?t=" + ts;
+    if (go === "stop")   return base + "/api/stop_now?t=" + ts;
+    return base + "/?t=" + ts;
+  }
+
+  async function fetchTunnelUrl(allowCache) {
+    if (allowCache) {
+      try {
+        var cached = JSON.parse(localStorage.getItem("hc2_tunnel") || "null");
+        if (cached && cached.url && (Date.now() - cached.ts) < 20000) {
+          return cached.url;
+        }
+      } catch (e) {}
+    }
+    // 1. Instant zero-cache GitHub Gist API
+    try {
+      var r = await fetch("https://api.github.com/gists/" + GIST_ID + "?t=" + Date.now(), { cache: "no-store" });
+      if (r.ok) {
+        var j = await r.json();
+        var content = j && j.files && j.files["cinema_url.json"] && j.files["cinema_url.json"].content;
+        if (content) {
+          var data = JSON.parse(content);
+          if (data && data.url) {
+            try { localStorage.setItem("hc2_tunnel", JSON.stringify({ url: data.url, ts: Date.now() })); } catch (e) {}
+            return data.url;
+          }
+        }
+      }
+    } catch (e) {}
+    // 2. Fallback: raw gist URL (no API rate limit)
+    try {
+      var r2 = await fetch("https://gist.githubusercontent.com/" + USER + "/" + GIST_ID + "/raw/cinema_url.json?t=" + Date.now(), { cache: "no-store" });
+      if (r2.ok) {
+        var d2 = await r2.json();
+        if (d2 && d2.url) {
+          try { localStorage.setItem("hc2_tunnel", JSON.stringify({ url: d2.url, ts: Date.now() })); } catch (e) {}
+          return d2.url;
+        }
+      }
+    } catch (e) {}
+    return "";
+  }
+
+  async function isAlive(base) {
+    try {
+      var ctrl = new AbortController();
+      var timer = setTimeout(function(){ ctrl.abort(); }, 4000);
+      var r = await fetch(base.replace(/\/+$/, "") + "/api/state?ping=" + Date.now(), { cache: "no-store", signal: ctrl.signal });
+      clearTimeout(timer);
+      return r.ok;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  async function attempt() {
+    var isAction = (go === "next" || go === "toggle" || go === "stop");
+    var url = await fetchTunnelUrl(isAction);
+    if (!url) {
+      msgEl.textContent = "Cine desconectado";
+      subEl.textContent = "Esperando a que el host inicie el servidor...";
+      if (!isAction) setTimeout(attempt, 4000);
+      return;
+    }
+    if (isAction) {
+      if (await isAlive(url)) {
+        window.location.replace(targetPath(url));
+        return;
+      }
+      url = await fetchTunnelUrl(false);
+      if (url && await isAlive(url)) {
+        window.location.replace(targetPath(url));
+      }
+      return;
+    }
+    if (await isAlive(url)) {
+      msgEl.textContent = "Conectado. Cargando cine...";
+      subEl.textContent = url;
+      window.location.replace(targetPath(url));
+      return;
+    }
+    msgEl.textContent = "Cine en espera";
+    subEl.textContent = "Esperando a que el host abra iniciar_cine_v2.bat (reintentando...)";
+    setTimeout(attempt, 4500);
+  }
+
+  attempt();
+})();
+</script>
+</body>
+</html>
